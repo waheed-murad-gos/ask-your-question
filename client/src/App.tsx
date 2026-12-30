@@ -1,0 +1,216 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+
+type Category = { id: string; name: string }
+type Session = { authenticated: boolean; csrfToken: string }
+type Answer = { answer: string; sources: { id: number; title: string }[] }
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/${path}`, init)
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null) as { detail?: string } | null
+    throw new Error(problem?.detail ?? (response.status === 429
+      ? 'Too many requests. Wait a moment and try again.'
+      : 'The service could not complete the request. Try again later.'))
+  }
+  return response.status === 204 ? undefined as T : response.json()
+}
+
+function json(body: object, csrf?: string): RequestInit {
+  return {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
+    body: JSON.stringify(body),
+  }
+}
+
+function message(error: unknown) {
+  return error instanceof Error ? error.message : 'Something went wrong. Try again later.'
+}
+
+function CategoryOptions({ categories }: { categories: Category[] }) {
+  return categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)
+}
+
+function QuestionPage() {
+  const [categories, setCategories] = useState<Category[]>([])
+  const [categoryError, setCategoryError] = useState('')
+  const [question, setQuestion] = useState('')
+  const [category, setCategory] = useState('')
+  const [answer, setAnswer] = useState<Answer>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api<Category[]>('categories', { signal: controller.signal }).then(setCategories).catch(() => {
+      if (!controller.signal.aborted) setCategoryError('Categories are unavailable. You can still ask across all categories.')
+    })
+    return () => controller.abort()
+  }, [])
+
+  async function ask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setAnswer(undefined)
+    if (!question.trim()) { setError('Enter your question.'); return }
+    setBusy(true)
+    setError('')
+    try { setAnswer(await api<Answer>('ask', json({ question, categoryId: category || null }))) }
+    catch (error) { setError(message(error)) }
+    finally { setBusy(false) }
+  }
+
+  return <>
+    <div className="hero">
+      <div className="container">
+        <p className="eyebrow">GoS Knowledge Expert</p>
+        <h1>Ask Your Question</h1>
+        <p>Find answers based on approved Saskatchewan government documents.</p>
+      </div>
+    </div>
+    <div className="container workspace">
+      <form className="card" onSubmit={ask} aria-labelledby="question-title">
+        <h2 id="question-title">What would you like to know?</h2>
+        <label htmlFor="question-category">Category <span>(optional)</span></label>
+        <select id="question-category" value={category} onChange={event => setCategory(event.target.value)} disabled={busy}>
+          <option value="">All categories</option><CategoryOptions categories={categories} />
+        </select>
+        {categoryError && <p className="hint" role="status">{categoryError}</p>}
+        <label htmlFor="question">Your question</label>
+        <textarea id="question" rows={4} maxLength={1500} placeholder="What are the eligibility requirements for this program?"
+          value={question} onChange={event => setQuestion(event.target.value)} aria-describedby="privacy-hint" required disabled={busy} />
+        <p className="hint" id="privacy-hint">Do not include personal or confidential information.</p>
+        <button disabled={busy}>{busy ? 'Looking for an answer…' : 'Get an answer'}</button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </form>
+      <section className="card answer" aria-labelledby="answer-title" aria-live="polite" aria-busy={busy}>
+        <h2 id="answer-title">Answer</h2>
+        {busy ? <p>Searching the knowledge base…</p> : answer
+          ? <>
+            <p className="answer-text">{answer.answer}</p>
+            {answer.sources.length > 0 && <><h3>Sources</h3><ul className="sources">
+              {answer.sources.map(source => <li key={source.id}>[{source.id}] {source.title}</li>)}
+            </ul></>}
+          </>
+          : <p className="hint">Your answer and any supporting sources will appear here.</p>}
+        <p className="hint note">AI-generated answers can be incomplete. Verify important details with the source documents or the relevant ministry.</p>
+      </section>
+    </div>
+  </>
+}
+
+function AdminPage() {
+  const [session, setSession] = useState<Session>()
+  const [categories, setCategories] = useState<Category[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api<Session>('session', { signal: controller.signal }).then(setSession).catch(error => {
+      if (!controller.signal.aborted) setError(message(error))
+    })
+    return () => controller.abort()
+  }, [])
+  useEffect(() => {
+    if (!session?.authenticated) return
+    const controller = new AbortController()
+    api<Category[]>('categories', { signal: controller.signal }).then(setCategories).catch(error => {
+      if (!controller.signal.aborted) setError(message(error))
+    })
+    return () => controller.abort()
+  }, [session?.authenticated])
+
+  async function perform(action: () => Promise<void>) {
+    setBusy(true)
+    setNotice('')
+    setError('')
+    try { await action() }
+    catch (error) { setError(message(error)) }
+    finally { setBusy(false) }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>, action: (data: FormData) => Promise<void>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    void perform(async () => { await action(data); form.reset() })
+  }
+
+  return <div className="container admin">
+    <div className="section-heading">
+      <div><p className="eyebrow">Knowledge base</p><h1>Administration</h1></div>
+      {session?.authenticated && <button className="secondary" disabled={busy} onClick={() => void perform(async () => {
+        await api('admin/logout', { method: 'POST', headers: { 'X-CSRF-Token': session.csrfToken } })
+        setSession(undefined)
+        setSession(await api<Session>('session'))
+      })}>Sign out</button>}
+    </div>
+    {error && <p className="feedback error" role="alert">{error}</p>}
+    {notice && <p className="feedback" role="status">{notice}</p>}
+    {!session ? !error && <p role="status">Loading session…</p> : !session.authenticated ?
+      <form className="card login" onSubmit={event => submit(event, async data => {
+        await api('session/login', json({ username: data.get('username'), password: data.get('password') }, session.csrfToken))
+        setSession(await api<Session>('session'))
+      })}>
+        <h2>Administrator sign-in</h2>
+        <label htmlFor="username">Username</label>
+        <input id="username" name="username" autoComplete="username" maxLength={256} required />
+        <label htmlFor="password">Password</label>
+        <input id="password" name="password" type="password" autoComplete="current-password" maxLength={1024} required />
+        <button disabled={busy}>Sign in</button>
+      </form> : <div className="admin-grid">
+        <form className="card" onSubmit={event => submit(event, async data => {
+          const created = await api<Category>('admin/categories', json({ name: data.get('name') }, session.csrfToken))
+          setCategories(current => [...current, created].sort((a, b) => a.name.localeCompare(b.name)))
+          setNotice(`Category added: ${created.name}`)
+        })}>
+          <h2>Create a category</h2>
+          <label htmlFor="category-name">Category name</label>
+          <input id="category-name" name="name" maxLength={80} required />
+          <button disabled={busy}>Add category</button>
+        </form>
+        <form className="card" onSubmit={event => submit(event, async data => {
+          const file = data.get('file')
+          if (!(file instanceof File) || file.size === 0 || file.size > 25 * 1024 * 1024)
+            throw new Error('Select one non-empty document of up to 25 MB.')
+          const result = await api<{ title: string }>('admin/documents', {
+            method: 'POST', headers: { 'X-CSRF-Token': session.csrfToken }, body: data,
+          })
+          setNotice(`Uploaded ${result.title}. It will be searchable after indexing.`)
+        })}>
+          <h2>Upload a document</h2>
+          <label htmlFor="upload-category">Category</label>
+          <select id="upload-category" name="categoryId" defaultValue="" required>
+            <option value="" disabled>Select a category</option><CategoryOptions categories={categories} />
+          </select>
+          <label htmlFor="document">Document</label>
+          <input id="document" name="file" type="file" accept=".pdf,.docx,.txt" aria-describedby="file-hint" required />
+          <p className="hint" id="file-hint">PDF with selectable text, Word (.docx), or UTF-8 text. Maximum 25 MB.</p>
+          <label className="checkbox"><input type="checkbox" name="approvedForPublicRelease" value="true" required />
+            <span>I confirm this document is approved for public release.</span>
+          </label>
+          <button disabled={busy || categories.length === 0}>Upload document</button>
+        </form>
+      </div>}
+  </div>
+}
+
+export default function App() {
+  const admin = /^\/admin\/?$/.test(window.location.pathname)
+  return <div className="site">
+    <a className="skip" href="#main">Skip to main content</a>
+    <header className="masthead">
+      <div className="container header-content">
+        <a className="brand" href="/">GoS <span>Knowledge Expert</span></a>
+        <nav aria-label="Main navigation">
+          <a href="/" aria-current={!admin ? 'page' : undefined}>Ask a question</a>
+          <a href="/admin" aria-current={admin ? 'page' : undefined}>Admin</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabIndex={-1}>{admin ? <AdminPage /> : <QuestionPage />}</main>
+    <footer><div className="container">Ask Your Question <span>GoS Knowledge Expert</span></div></footer>
+  </div>
+}

@@ -1,0 +1,139 @@
+# Set the variables for your deployment in your REST client. Supply the short-lived
+# Search bearer token out of band. Never save a token in this file.
+@api = 2026-10-01
+@index = gos-public-chunks
+@source = gos-public-source
+@data = gos-public-blobs
+@skillset = gos-public-split
+@indexer = gos-public-indexer
+
+### Chunk index (use fresh names; these PUTs replace existing definitions)
+PUT {{searchEndpoint}}/indexes('{{index}}')?api-version={{api}}
+Authorization: Bearer {{searchToken}}
+Content-Type: application/json
+
+{
+  "name": "{{index}}",
+  "fields": [
+    { "name": "chunk_id", "type": "Edm.String", "key": true, "analyzer": "keyword" },
+    { "name": "parent_id", "type": "Edm.String", "filterable": true },
+    { "name": "document_id", "type": "Edm.String", "filterable": true, "retrievable": true },
+    { "name": "category_id", "type": "Edm.String", "filterable": true, "retrievable": true },
+    { "name": "chunk", "type": "Edm.String", "searchable": true, "retrievable": true }
+  ],
+  "semantic": {
+    "defaultConfiguration": "gos-semantic",
+    "configurations": [
+      { "name": "gos-semantic", "prioritizedFields": { "prioritizedContentFields": [{ "fieldName": "chunk" }] } }
+    ]
+  }
+}
+
+### Private Blob data source with Search system-assigned managed identity
+PUT {{searchEndpoint}}/datasources('{{data}}')?api-version={{api}}
+Authorization: Bearer {{searchToken}}
+Content-Type: application/json
+
+{
+  "name": "{{data}}",
+  "type": "azureblob",
+  "credentials": { "connectionString": "ResourceId={{storageResourceId}};" },
+  "container": { "name": "{{container}}" },
+  "dataDeletionDetectionPolicy": { "@odata.type": "#Microsoft.Azure.Search.NativeBlobSoftDeleteDeletionDetectionPolicy" }
+}
+
+### Project category and document metadata into every text chunk
+PUT {{searchEndpoint}}/skillsets('{{skillset}}')?api-version={{api}}
+Authorization: Bearer {{searchToken}}
+Content-Type: application/json
+
+{
+  "name": "{{skillset}}",
+  "skills": [
+    {
+      "@odata.type": "#Microsoft.Skills.Text.SplitSkill",
+      "name": "split",
+      "context": "/document",
+      "textSplitMode": "pages",
+      "maximumPageLength": 2800,
+      "pageOverlapLength": 300,
+      "inputs": [{ "name": "text", "source": "/document/content" }],
+      "outputs": [{ "name": "textItems", "targetName": "pages" }]
+    }
+  ],
+  "indexProjections": {
+    "selectors": [
+      {
+        "targetIndexName": "{{index}}",
+        "parentKeyFieldName": "parent_id",
+        "sourceContext": "/document/pages/*",
+        "mappings": [
+          { "name": "chunk", "source": "/document/pages/*" },
+          { "name": "document_id", "source": "/document/gos_document" },
+          { "name": "category_id", "source": "/document/gos_category" }
+        ]
+      }
+    ],
+    "parameters": { "projectionMode": "skipIndexingParentDocuments" }
+  }
+}
+
+### Blob indexer; initial run and a five-minute schedule
+PUT {{searchEndpoint}}/indexers('{{indexer}}')?api-version={{api}}
+Authorization: Bearer {{searchToken}}
+Content-Type: application/json
+
+{
+  "name": "{{indexer}}",
+  "dataSourceName": "{{data}}",
+  "skillsetName": "{{skillset}}",
+  "targetIndexName": "{{index}}",
+  "schedule": { "interval": "PT5M" },
+  "parameters": {
+    "maxFailedItems": -1,
+    "maxFailedItemsPerBatch": -1,
+    "configuration": {
+      "indexedFileNameExtensions": ".pdf,.docx,.txt",
+      "dataToExtract": "contentAndMetadata",
+      "failOnUnsupportedContentType": false,
+      "failOnUnprocessableDocument": false
+    }
+  }
+}
+
+### Public Foundry IQ source
+PUT {{searchEndpoint}}/knowledgesources('{{source}}')?api-version={{api}}
+Authorization: Bearer {{searchToken}}
+Content-Type: application/json
+
+{
+  "name": "{{source}}",
+  "kind": "searchIndex",
+  "searchIndexParameters": {
+    "searchIndexName": "{{index}}",
+    "semanticConfigurationName": "gos-semantic",
+    "searchFields": [{ "name": "chunk" }],
+    "sourceDataFields": [{ "name": "chunk" }, { "name": "document_id" }, { "name": "category_id" }]
+  }
+}
+
+### Inspect existing knowledge-base membership first
+GET {{searchEndpoint}}/knowledgebases('{{knowledgeBase}}')?api-version={{api}}
+Authorization: Bearer {{searchToken}}
+
+### Only for a new dedicated knowledge base; never run against a shared one
+PUT {{searchEndpoint}}/knowledgebases('{{knowledgeBase}}')?api-version={{api}}
+Authorization: Bearer {{searchToken}}
+Content-Type: application/json
+If-None-Match: *
+
+{
+  "name": "{{knowledgeBase}}",
+  "knowledgeSources": [{ "name": "{{source}}" }],
+  "retrievalReasoningEffort": { "kind": "minimal" },
+  "outputMode": "extractiveData"
+}
+
+### Check indexer results, including per-document warnings
+GET {{searchEndpoint}}/indexers('{{indexer}}')/status?api-version={{api}}
+Authorization: Bearer {{searchToken}}
