@@ -47,7 +47,11 @@ builder.Services.AddRateLimiter(options =>
     }
 });
 builder.Services.AddProblemDetails();
-builder.Services.AddSingleton<TokenCredential, DefaultAzureCredential>();
+var tenantId = builder.Configuration["Azure:TenantId"] is { Length: > 0 } tenant ? tenant : null;
+// Local development signs in with Azure CLI only, so a VM's managed identity or another IDE account is never picked up.
+builder.Services.AddSingleton<TokenCredential>(builder.Environment.IsDevelopment()
+    ? new AzureCliCredential(new AzureCliCredentialOptions { TenantId = tenantId })
+    : new DefaultAzureCredential(new DefaultAzureCredentialOptions { TenantId = tenantId }));
 builder.Services.AddSingleton<IDocumentStore, BlobDocumentStore>();
 builder.Services.AddHttpClient<IFoundryIq, FoundryIq>().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<IAgent, FoundryAgent>().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

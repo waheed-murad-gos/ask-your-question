@@ -24,6 +24,7 @@ Use the latest serviced .NET 10 SDK/runtime, a Node.js release supported by Vite
 | Key | Value |
 |---|---|
 | `ConnectionStrings:Knowledge` | SQL Server/Azure SQL connection. Use a managed identity in production where possible. |
+| `Azure:TenantId` | Optional Entra tenant that owns the Azure resources. In Development the app authenticates only with your `az login` session (sign in with `az login --tenant <id>`); other environments use `DefaultAzureCredential`. |
 | `Storage:ServiceUri`, `Storage:Container` | Blob service URL and private container name. |
 | `Storage:ConnectionString` | Optional server-only secret instead of managed identity for Blob Storage. |
 | `FoundryIq:Endpoint`, `FoundryIq:KnowledgeBase`, `FoundryIq:KnowledgeSource` | Search service URL, dedicated public knowledge base, and its sole search-index source. |
