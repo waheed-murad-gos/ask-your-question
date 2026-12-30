@@ -4,6 +4,9 @@ import type { FormEvent } from 'react'
 type Category = { id: string; name: string }
 type Session = { authenticated: boolean; csrfToken: string }
 type Answer = { answer: string; sources: { id: number; title: string }[] }
+type LibraryDocument = { id: string; title: string; uploadedAt: string; uploadedBy: string | null; uploaded: boolean }
+type LibraryCategory = { id: string; name: string; documents: LibraryDocument[] }
+type AdminView = 'manage' | 'documents'
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/${path}`, init)
@@ -99,7 +102,45 @@ function QuestionPage() {
   </>
 }
 
-function AdminPage() {
+function LibraryView() {
+  const [library, setLibrary] = useState<LibraryCategory[]>()
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api<LibraryCategory[]>('admin/library', { signal: controller.signal }).then(setLibrary).catch(error => {
+      if (!controller.signal.aborted) setError(message(error))
+    })
+    return () => controller.abort()
+  }, [])
+
+  if (error) return <p className="feedback error" role="alert">{error}</p>
+  if (!library) return <p role="status">Loading categories and documents…</p>
+  if (library.length === 0) return <p className="card library">No categories yet. <a href="/admin">Create a category</a> to get started.</p>
+  const total = library.reduce((sum, category) => sum + category.documents.length, 0)
+  const dateFormat = new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium', timeStyle: 'short' })
+
+  return <div className="library">
+    <p className="hint">{library.length} {library.length === 1 ? 'category' : 'categories'}, {total} {total === 1 ? 'document' : 'documents'}</p>
+    {library.map(category => <section className="card" key={category.id} aria-labelledby={`category-${category.id}`}>
+      <h2 id={`category-${category.id}`}>{category.name} <span className="count">({category.documents.length})</span></h2>
+      {category.documents.length === 0 ? <p className="hint">No documents uploaded yet.</p> :
+        <div className="table-wrap"><table>
+          <thead><tr><th scope="col">Document</th><th scope="col">Uploaded by</th><th scope="col">Uploaded on</th><th scope="col">Status</th></tr></thead>
+          <tbody>{category.documents.map(document => <tr key={document.id}>
+            <td>{document.title}</td>
+            <td>{document.uploadedBy ?? 'Unknown'}</td>
+            <td>{dateFormat.format(new Date(document.uploadedAt))}</td>
+            <td>{document.uploaded
+              ? <span className="status ok">Uploaded</span>
+              : <span className="status warn" title="The file did not reach storage and is not used for answers.">Incomplete</span>}</td>
+          </tr>)}</tbody>
+        </table></div>}
+    </section>)}
+  </div>
+}
+
+function AdminPage({ view }: { view: AdminView }) {
   const [session, setSession] = useState<Session>()
   const [categories, setCategories] = useState<Category[]>([])
   const [busy, setBusy] = useState(false)
@@ -114,13 +155,13 @@ function AdminPage() {
     return () => controller.abort()
   }, [])
   useEffect(() => {
-    if (!session?.authenticated) return
+    if (!session?.authenticated || view !== 'manage') return
     const controller = new AbortController()
     api<Category[]>('categories', { signal: controller.signal }).then(setCategories).catch(error => {
       if (!controller.signal.aborted) setError(message(error))
     })
     return () => controller.abort()
-  }, [session?.authenticated])
+  }, [session?.authenticated, view])
 
   async function perform(action: () => Promise<void>) {
     setBusy(true)
@@ -160,7 +201,12 @@ function AdminPage() {
         <label htmlFor="password">Password</label>
         <input id="password" name="password" type="password" autoComplete="current-password" maxLength={1024} required />
         <button disabled={busy}>Sign in</button>
-      </form> : <div className="admin-grid">
+      </form> : <>
+      <nav className="subnav" aria-label="Administration">
+        <a href="/admin" aria-current={view === 'manage' ? 'page' : undefined}>Categories &amp; uploads</a>
+        <a href="/admin/documents" aria-current={view === 'documents' ? 'page' : undefined}>View documents by category</a>
+      </nav>
+      {view === 'documents' ? <LibraryView /> : <div className="admin-grid">
         <form className="card" onSubmit={event => submit(event, async data => {
           const created = await api<Category>('admin/categories', json({ name: data.get('name') }, session.csrfToken))
           setCategories(current => [...current, created].sort((a, b) => a.name.localeCompare(b.name)))
@@ -194,11 +240,13 @@ function AdminPage() {
           <button disabled={busy || categories.length === 0}>Upload document</button>
         </form>
       </div>}
+    </>}
   </div>
 }
 
 export default function App() {
-  const admin = /^\/admin\/?$/.test(window.location.pathname)
+  const route = window.location.pathname.match(/^\/admin(\/documents)?\/?$/)
+  const admin = route !== null
   return <div className="site">
     <a className="skip" href="#main">Skip to main content</a>
     <header className="masthead">
@@ -210,7 +258,7 @@ export default function App() {
         </nav>
       </div>
     </header>
-    <main id="main" tabIndex={-1}>{admin ? <AdminPage /> : <QuestionPage />}</main>
+    <main id="main" tabIndex={-1}>{admin ? <AdminPage view={route[1] ? 'documents' : 'manage'} /> : <QuestionPage />}</main>
     <footer><div className="container">Ask Your Question <span>GoS Knowledge Expert</span></div></footer>
   </div>
 }

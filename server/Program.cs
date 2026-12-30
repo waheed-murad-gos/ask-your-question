@@ -115,6 +115,8 @@ admin.MapPost("/logout", async (SignInManager<IdentityUser> signIn) =>
 });
 admin.MapPost("/categories", AdminEndpoints.AddCategoryAsync).WithMetadata(new RequestSizeLimitAttribute(4096));
 admin.MapPost("/documents", Uploads.UploadAsync).RequireRateLimiting("upload");
+// Read-only, so it sits outside the CSRF-filtered group.
+api.MapGet("/admin/library", AdminEndpoints.LibraryAsync).RequireAuthorization("Admin");
 
 api.MapFallback(() => Results.NotFound());
 app.MapFallbackToFile("index.html");

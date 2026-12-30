@@ -80,6 +80,21 @@ public sealed class ApiTests
     }
 
     [Fact]
+    public async Task LibraryListsEachCategoryWithItsDocumentsForAdminsOnly()
+    {
+        await using var app = new App();
+        using var client = app.CreateClient(ClientOptions);
+        var (_, second) = await app.SeedAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/admin/library")).StatusCode);
+        await SignInAsync(app, client);
+        var library = await client.GetFromJsonAsync<JsonElement>("/api/admin/library");
+        Assert.Equal(["Agriculture", "Education"], library.EnumerateArray().Select(c => c.GetProperty("name").GetString()));
+        var documents = library[0].GetProperty("documents");
+        Assert.Equal("Agriculture.txt", Assert.Single(documents.EnumerateArray()).GetProperty("title").GetString());
+        Assert.Equal(second.ToString(), library[1].GetProperty("id").GetString());
+    }
+
+    [Fact]
     public void SearchResultWithWrongCategoryIsRejected()
     {
         using var response = JsonDocument.Parse("""

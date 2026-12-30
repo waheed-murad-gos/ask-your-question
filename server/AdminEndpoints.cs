@@ -21,6 +21,22 @@ public static class AdminEndpoints
 {
     public sealed record LoginRequest(string? Username, string? Password);
     public sealed record CategoryRequest(string? Name);
+    public sealed record LibraryDocument(Guid Id, string Title, DateTimeOffset UploadedAt, string? UploadedBy, bool Uploaded);
+    public sealed record LibraryCategory(Guid Id, string Name, IReadOnlyList<LibraryDocument> Documents);
+
+    public static async Task<List<LibraryCategory>> LibraryAsync(KnowledgeDb db, CancellationToken ct)
+    {
+        var categories = await db.Categories.AsNoTracking().OrderBy(c => c.Name).Select(c => new { c.Id, c.Name }).ToListAsync(ct);
+        var documents = await (
+            from d in db.Documents.AsNoTracking()
+            join u in db.Users on d.UploadedBy equals u.Id into users
+            from u in users.DefaultIfEmpty()
+            select new { d.CategoryId, Document = new LibraryDocument(d.Id, d.Title, d.UploadedAt, u == null ? null : u.UserName, d.Uploaded) }
+        ).ToListAsync(ct);
+        var byCategory = documents.ToLookup(x => x.CategoryId, x => x.Document);
+        return categories.Select(c => new LibraryCategory(c.Id, c.Name,
+            byCategory[c.Id].OrderByDescending(d => d.UploadedAt).ToList())).ToList();
+    }
 
     public static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<IdentityUser> signIn)
     {
