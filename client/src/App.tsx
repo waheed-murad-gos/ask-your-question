@@ -6,7 +6,7 @@ type Session = { authenticated: boolean; csrfToken: string }
 type Answer = { answer: string; sources: { id: number; title: string }[] }
 type LibraryDocument = { id: string; title: string; uploadedAt: string; uploadedBy: string | null; uploaded: boolean }
 type LibraryCategory = { id: string; name: string; documents: LibraryDocument[] }
-type AdminView = 'manage' | 'documents'
+type AdminView = 'categories' | 'upload' | 'documents'
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/${path}`, init)
@@ -173,7 +173,7 @@ function AdminPage({ view }: { view: AdminView }) {
     return () => controller.abort()
   }, [])
   useEffect(() => {
-    if (!session?.authenticated || view !== 'manage') return
+    if (!session?.authenticated || view === 'documents') return
     const controller = new AbortController()
     api<Category[]>('categories', { signal: controller.signal }).then(setCategories).catch(error => {
       if (!controller.signal.aborted) setError(message(error))
@@ -221,10 +221,11 @@ function AdminPage({ view }: { view: AdminView }) {
         <button disabled={busy}>Sign in</button>
       </form> : <>
       <nav className="subnav" aria-label="Administration">
-        <a href="/admin" aria-current={view === 'manage' ? 'page' : undefined}>Categories &amp; uploads</a>
+        <a href="/admin" aria-current={view === 'categories' ? 'page' : undefined}>Categories</a>
+        <a href="/admin/upload" aria-current={view === 'upload' ? 'page' : undefined}>Knowledge upload</a>
         <a href="/admin/documents" aria-current={view === 'documents' ? 'page' : undefined}>Category documents</a>
       </nav>
-      {view === 'documents' ? <LibraryView /> : <div className="admin-grid">
+      {view === 'documents' ? <LibraryView /> : view === 'categories' ? <div className="admin-grid">
         <form className="card" onSubmit={event => submit(event, async data => {
           const created = await api<Category>('admin/categories', json({ name: data.get('name') }, session.csrfToken))
           setCategories(current => [...current, created].sort((a, b) => a.name.localeCompare(b.name)))
@@ -235,6 +236,12 @@ function AdminPage({ view }: { view: AdminView }) {
           <input id="category-name" name="name" maxLength={80} required />
           <button disabled={busy}>Add category</button>
         </form>
+        <section className="card" aria-labelledby="existing-categories">
+          <h2 id="existing-categories">Existing categories</h2>
+          {categories.length === 0 ? <p className="hint">No categories yet.</p> :
+            <ul className="category-list">{categories.map(category => <li key={category.id}>{category.name}</li>)}</ul>}
+        </section>
+      </div> : <div className="admin-grid single">
         <form className="card" onSubmit={event => submit(event, async data => {
           const file = data.get('file')
           if (!(file instanceof File) || file.size === 0 || file.size > 25 * 1024 * 1024)
@@ -244,7 +251,8 @@ function AdminPage({ view }: { view: AdminView }) {
           })
           setNotice(`Uploaded ${result.title}. It will be searchable after indexing, usually within a few minutes.`)
         })}>
-          <h2>Upload a document</h2>
+          <h2>Upload knowledge</h2>
+          {categories.length === 0 && <p className="hint">Create a category on the <a href="/admin">Categories</a> tab first.</p>}
           <label htmlFor="upload-category">Category</label>
           <select id="upload-category" name="categoryId" defaultValue="" required>
             <option value="" disabled>Select a category</option><CategoryOptions categories={categories} />
@@ -263,7 +271,7 @@ function AdminPage({ view }: { view: AdminView }) {
 }
 
 export default function App() {
-  const route = window.location.pathname.match(/^\/admin(\/documents)?\/?$/)
+  const route = window.location.pathname.match(/^\/admin(?:\/(upload|documents))?\/?$/)
   const admin = route !== null
   return <div className="site">
     <a className="skip" href="#main">Skip to main content</a>
@@ -276,7 +284,7 @@ export default function App() {
         </nav>
       </div>
     </header>
-    <main id="main" tabIndex={-1}>{admin ? <AdminPage view={route[1] ? 'documents' : 'manage'} /> : <QuestionPage />}</main>
+    <main id="main" tabIndex={-1}>{admin ? <AdminPage view={(route[1] ?? 'categories') as AdminView} /> : <QuestionPage />}</main>
     <footer><div className="container">Ask Your Question <span>GoS Knowledge Expert</span></div></footer>
   </div>
 }
