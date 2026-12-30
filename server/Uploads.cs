@@ -82,7 +82,7 @@ public static class Uploads
         if (form.Files.Count != 1 || form.Files.GetFile("file") is not { Length: > 0 and <= MaxBytes } file)
             return Invalid("Select one non-empty document of up to 25 MB.");
         if (form["approvedForPublicRelease"] != "true")
-            return Invalid("Confirm the document is approved for public release.");
+            return Invalid("Confirm the document is approved for use in the knowledge base.");
         if (!Guid.TryParse(form["categoryId"], out var category) || !await db.Categories.AnyAsync(x => x.Id == category, ct))
             return Invalid("Select a valid category.");
         var title = Path.GetFileName(file.FileName.Replace('\\', '/')).Trim();

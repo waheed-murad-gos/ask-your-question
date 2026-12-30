@@ -261,7 +261,7 @@ function AdminPage({ view }: { view: AdminView }) {
           <input id="document" name="file" type="file" accept=".pdf,.docx,.txt" aria-describedby="file-hint" required />
           <p className="hint" id="file-hint">PDF with selectable text, Word (.docx), or UTF-8 text. Maximum 25 MB.</p>
           <label className="checkbox"><input type="checkbox" name="approvedForPublicRelease" value="true" required />
-            <span>I confirm this document is approved for public release.</span>
+            <span>I confirm this document is approved for use in the knowledge base.</span>
           </label>
           <button disabled={busy || categories.length === 0}>Upload document</button>
         </form>
