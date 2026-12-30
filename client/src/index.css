@@ -66,7 +66,12 @@ footer { background: #e4eddf; border-top: 1px solid #cbd6c9; color: var(--green)
 .subnav a:hover { background: #e4eddf; }
 .subnav a[aria-current] { border-bottom-color: var(--gold); }
 .library { display: grid; gap: 1.25rem; margin-top: 1.25rem; }
-.library h2 { color: var(--green); margin: 0 0 .75rem; font-size: 1.35rem; }
+.library h2 { color: var(--green); margin: 0; font-size: 1.35rem; }
+.library .toggle { all: unset; box-sizing: border-box; display: flex; gap: .5rem; width: 100%; cursor: pointer; min-height: 44px; align-items: center; }
+.library .toggle:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+.library .toggle:hover { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: .3em; }
+.library .chevron { display: inline-block; width: 1rem; }
+.library [id^="category-"]:not([hidden]) { margin-top: .75rem; }
 .library .count { color: #45554d; font-size: 1rem; font-weight: 500; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: .95rem; table-layout: fixed; }

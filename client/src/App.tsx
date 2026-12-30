@@ -105,6 +105,15 @@ function QuestionPage() {
 function LibraryView() {
   const [library, setLibrary] = useState<LibraryCategory[]>()
   const [error, setError] = useState('')
+  const [open, setOpen] = useState<Set<string>>(new Set())
+
+  function toggle(id: string) {
+    setOpen(current => {
+      const next = new Set(current)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -122,8 +131,15 @@ function LibraryView() {
 
   return <div className="library">
     <p className="hint">{library.length} {library.length === 1 ? 'category' : 'categories'}, {total} {total === 1 ? 'document' : 'documents'}</p>
-    {library.map(category => <section className="card" key={category.id} aria-labelledby={`category-${category.id}`}>
-      <h2 id={`category-${category.id}`}>{category.name} <span className="count">({category.documents.length})</span></h2>
+    {library.map(category => {
+      const expanded = open.has(category.id)
+      return <section className="card" key={category.id}>
+      <h2><button type="button" className="toggle" aria-expanded={expanded} aria-controls={`category-${category.id}`}
+        onClick={() => toggle(category.id)}>
+        <span className="chevron" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+        {category.name} <span className="count">({category.documents.length})</span>
+      </button></h2>
+      <div id={`category-${category.id}`} hidden={!expanded}>
       {category.documents.length === 0 ? <p className="hint">No documents uploaded yet.</p> :
         <div className="table-wrap"><table>
           <thead><tr><th scope="col">Document</th><th scope="col">Uploaded by</th><th scope="col">Uploaded on</th><th scope="col">Status</th></tr></thead>
@@ -136,7 +152,9 @@ function LibraryView() {
               : <span className="status warn" title="The file did not reach storage and is not used for answers.">Incomplete</span>}</td>
           </tr>)}</tbody>
         </table></div>}
-    </section>)}
+      </div>
+    </section>
+    })}
   </div>
 }
 
