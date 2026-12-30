@@ -62,8 +62,12 @@ button:disabled { opacity: .65; cursor: default; }
 .feedback.error { background: #fff1ef; border-color: #8d1919; }
 footer { background: #e4eddf; border-top: 1px solid #cbd6c9; color: var(--green); font-size: .9rem; padding: 1rem 0; }
 .admin-grid.single { grid-template-columns: minmax(0, 40rem); }
-.category-list { margin: 0; padding-left: 1.2rem; }
-.category-list li + li { margin-top: .35rem; }
+.category-list { margin: 0; padding: 0; list-style: none; }
+.category-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-bottom: 1px solid #e1e7df; }
+.category-list li:last-child { border-bottom: 0; }
+.category-list button { margin-top: 0; }
+button.danger { background: white; color: #8d1919; border-color: #8d1919; padding: .35rem .9rem; }
+button.danger:hover:not(:disabled) { background: #8d1919; color: white; }
 .subnav { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1.25rem; border-bottom: 1px solid #cbd6c9; }
 .subnav a { color: var(--green); font-weight: 650; text-decoration: none; padding: .6rem .9rem; border-bottom: 4px solid transparent; margin-bottom: -1px; }
 .subnav a:hover { background: #e4eddf; }

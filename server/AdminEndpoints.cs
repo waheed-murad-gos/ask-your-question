@@ -66,6 +66,25 @@ public static class AdminEndpoints
         }
         return Results.Json(new CategoryDto(category.Id, category.Name), statusCode: 201);
     }
+
+    public static async Task<IResult> DeleteCategoryAsync(Guid id, KnowledgeDb db, CancellationToken ct)
+    {
+        var category = await db.Categories.FindAsync([id], ct);
+        if (category is null)
+            return Results.Problem("That category no longer exists.", statusCode: 404);
+        if (await db.Documents.AnyAsync(d => d.CategoryId == id, ct))
+            return CategoryInUse();
+        db.Categories.Remove(category);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException e) when (e.InnerException is SqlException { Number: 547 })
+        {
+            return CategoryInUse();
+        }
+        return Results.NoContent();
+    }
+
+    private static IResult CategoryInUse() =>
+        Results.Problem("This category has documents. Remove its documents before deleting it.", statusCode: 409);
 }
 
 public static class AdminSetup

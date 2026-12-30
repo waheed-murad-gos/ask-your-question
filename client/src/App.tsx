@@ -239,7 +239,18 @@ function AdminPage({ view }: { view: AdminView }) {
         <section className="card" aria-labelledby="existing-categories">
           <h2 id="existing-categories">Existing categories</h2>
           {categories.length === 0 ? <p className="hint">No categories yet.</p> :
-            <ul className="category-list">{categories.map(category => <li key={category.id}>{category.name}</li>)}</ul>}
+            <ul className="category-list">{categories.map(category => <li key={category.id}>
+              <span>{category.name}</span>
+              <button type="button" className="danger" disabled={busy} aria-label={`Delete ${category.name}`}
+                onClick={() => {
+                  if (!window.confirm(`Delete the category "${category.name}"? This cannot be undone.`)) return
+                  void perform(async () => {
+                    await api(`admin/categories/${category.id}`, { method: 'DELETE', headers: { 'X-CSRF-Token': session.csrfToken } })
+                    setCategories(current => current.filter(c => c.id !== category.id))
+                    setNotice(`Category deleted: ${category.name}`)
+                  })
+                }}>Delete</button>
+            </li>)}</ul>}
         </section>
       </div> : <div className="admin-grid single">
         <form className="card" onSubmit={event => submit(event, async data => {

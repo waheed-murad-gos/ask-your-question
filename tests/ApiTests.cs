@@ -95,6 +95,24 @@ public sealed class ApiTests
     }
 
     [Fact]
+    public async Task DeletingCategoryRequiresCsrfAndIsBlockedWhileItHasDocuments()
+    {
+        await using var app = new App();
+        using var client = app.CreateClient(ClientOptions);
+        var (first, _) = await app.SeedAsync();
+        await SignInAsync(app, client);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/api/admin/categories/{first}")).StatusCode);
+        client.DefaultRequestHeaders.Add("X-CSRF-Token", await GetCsrfAsync(client));
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/admin/categories/{first}")).StatusCode);
+        var created = await (await client.PostAsJsonAsync("/api/admin/categories", new { name = "Empty" })).Content.ReadFromJsonAsync<JsonElement>();
+        var id = created.GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/admin/categories/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/admin/categories/{id}")).StatusCode);
+        var names = (await client.GetFromJsonAsync<JsonElement>("/api/categories")).EnumerateArray().Select(c => c.GetProperty("name").GetString());
+        Assert.Equal(["Agriculture", "Education"], names);
+    }
+
+    [Fact]
     public void SearchResultWithWrongCategoryIsRejected()
     {
         using var response = JsonDocument.Parse("""
