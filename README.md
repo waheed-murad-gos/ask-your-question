@@ -29,6 +29,7 @@ Use the latest serviced .NET 10 SDK/runtime, a Node.js release supported by Vite
 | `Storage:ConnectionString` | Optional server-only secret instead of managed identity for Blob Storage. |
 | `FoundryIq:Endpoint`, `FoundryIq:KnowledgeBase`, `FoundryIq:KnowledgeSource` | Search service URL, dedicated public knowledge base, and its sole search-index source. |
 | `FoundryIq:ApiKey` | Optional server-only Search query key instead of managed identity. |
+| `FoundryIq:Indexer` | Optional indexer name (for example `gos-public-indexer`). When set, each upload starts that indexer so documents become searchable in about a minute instead of waiting for the schedule. Requires **Search Service Contributor** for the app identity. |
 | `FoundryIq:RerankerThreshold` | Optional minimum semantic relevance score, from 0 to 4. Tune against representative questions before opening to the public. |
 | `Foundry:ProjectEndpoint`, `Foundry:AgentName`, `Foundry:AgentVersion` | Current Foundry project URL (including `/api/projects/<project>`), existing prompt-agent name and pinned version. Uses Entra authentication; no Foundry key is needed. |
 
@@ -44,6 +45,6 @@ Keep values out of Git and out of the frontend. On Azure App Service use applica
 ### Verify the live pipeline
 
 - Sign in as an admin, create two categories, and upload an approved UTF-8 test document containing a distinctive factual statement in one category. Immediately after upload the UI says the document is awaiting indexing.
-- Check the indexer status and an indexed chunk for `document_id`, `category_id`, and `chunk`. The schedule is five minutes, not a guarantee of availability. On failure check per-item errors, tier extraction limits, managed identity, and networking. PDFs need selectable text; OCR is not provided. Upload checks identify file formats and are not malware scanning; apply your organization's scanning and publication workflow before uploading.
+- Check the indexer status and an indexed chunk for `document_id`, `category_id`, and `chunk`. The schedule is five minutes (about a minute when `FoundryIq:Indexer` is set), not a guarantee of availability. On failure check per-item errors, tier extraction limits, managed identity, and networking. PDFs need selectable text; OCR is not provided. Upload checks identify file formats and are not malware scanning; apply your organization's scanning and publication workflow before uploading.
 - In a signed-out browser, ask for the distinctive fact with the matching category and then with no category; verify both answers cite the test filename. Select the other category and verify the fact is not available from the test document. Test an unanswerable question. Never upload sensitive material: categories are search filters, not permissions.
 - If an upload fails between Blob Storage and SQL, the catalog record remains unconfirmed and is not eligible for answers. Operators should reconcile unconfirmed records and their generated blob names before retrying. To withdraw a document, first remove its eligibility in SQL (`Uploaded = 0` by document ID), then soft-delete its blob and verify index cleanup.

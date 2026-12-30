@@ -178,7 +178,7 @@ function AdminPage() {
           const result = await api<{ title: string }>('admin/documents', {
             method: 'POST', headers: { 'X-CSRF-Token': session.csrfToken }, body: data,
           })
-          setNotice(`Uploaded ${result.title}. It will be searchable after indexing.`)
+          setNotice(`Uploaded ${result.title}. It will be searchable after indexing, usually within a few minutes.`)
         })}>
           <h2>Upload a document</h2>
           <label htmlFor="upload-category">Category</label>

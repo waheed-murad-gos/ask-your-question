@@ -35,11 +35,40 @@ public sealed class BlobDocumentStore(IConfiguration config, TokenCredential cre
     }
 }
 
+public interface IIndexerTrigger
+{
+    Task RunAsync(CancellationToken ct);
+}
+
+// Starts the configured Search indexer right after an upload so new documents don't wait for the schedule.
+public sealed class SearchIndexerTrigger(HttpClient http, IConfiguration config, TokenCredential credential,
+    ILogger<SearchIndexerTrigger> logger) : IIndexerTrigger
+{
+    public async Task RunAsync(CancellationToken ct)
+    {
+        if (config["FoundryIq:Indexer"] is not { Length: > 0 } indexer) return;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                $"{config["FoundryIq:Endpoint"]!.TrimEnd('/')}/indexers('{indexer}')/search.run?api-version=2026-10-01");
+            await CloudHttp.AuthorizeAsync(request, credential, "https://search.azure.com/.default", ct);
+            using var response = await http.SendAsync(request, ct);
+            // 409 means a run is already in progress; the schedule picks up anything it misses.
+            if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.Conflict)
+                logger.LogWarning("Indexer run request returned {Status}.", (int)response.StatusCode);
+        }
+        catch (Exception e) when (e is HttpRequestException or Azure.Identity.AuthenticationFailedException or TaskCanceledException)
+        {
+            logger.LogWarning("Indexer run request failed: {Error}", e.GetType().Name);
+        }
+    }
+}
+
 public static class Uploads
 {
     public const int MaxBytes = 25 * 1024 * 1024;
     public static async Task<IResult> UploadAsync(HttpContext context, KnowledgeDb db, IDocumentStore store,
-        ILoggerFactory logs, CancellationToken ct)
+        IIndexerTrigger indexer, ILoggerFactory logs, CancellationToken ct)
     {
         if (!context.Request.HasFormContentType ||
             !context.Request.ContentType!.StartsWith("multipart/form-data;", StringComparison.OrdinalIgnoreCase))
@@ -81,6 +110,7 @@ public static class Uploads
         }
         document.Uploaded = true;
         await db.SaveChangesAsync(ct);
+        await indexer.RunAsync(ct);
         return Results.Json(new { id, title, status = "awaitingIndexing" }, statusCode: 201);
     }
 

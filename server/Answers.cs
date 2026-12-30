@@ -190,6 +190,8 @@ public static class AzureSettings
         var threshold = config.GetValue("FoundryIq:RerankerThreshold", 2d);
         if (!double.IsFinite(threshold) || threshold is < 0 or > 4)
             throw new InvalidOperationException("Set FoundryIq:RerankerThreshold between 0 and 4.");
+        if (config["FoundryIq:Indexer"] is { Length: > 0 } indexer && !Regex.IsMatch(indexer, @"\A[a-zA-Z0-9][a-zA-Z0-9_-]*\z"))
+            throw new InvalidOperationException("Set a valid FoundryIq:Indexer or leave it empty.");
 
         void RequireHttps(string name)
         {

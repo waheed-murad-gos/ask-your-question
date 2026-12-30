@@ -55,6 +55,8 @@ builder.Services.AddSingleton<TokenCredential>(builder.Environment.IsDevelopment
 builder.Services.AddSingleton<IDocumentStore, BlobDocumentStore>();
 builder.Services.AddHttpClient<IFoundryIq, FoundryIq>().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<IAgent, FoundryAgent>().ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<IIndexerTrigger, SearchIndexerTrigger>(http => http.Timeout = TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<Answers>();
 
 var app = builder.Build();
