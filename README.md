@@ -1,12 +1,88 @@
 # Ask Your Question – GoS Knowledge Expert
 
-A public question-and-answer site for approved Saskatchewan government documents. The React app does not require public sign-in. Administrators sign in with SQL-backed accounts, create categories and upload documents. ASP.NET Core stores uploaded files in a private Blob container; Foundry IQ retrieves indexed passages and the existing Foundry prompt agent writes an answer with source references. Selecting a category restricts the evidence; leaving it blank searches the full public collection.
+*Find trusted answers from Government of Saskatchewan information.*
+
+Ask Your Question is a question-and-answer web application for Government of Saskatchewan knowledge. It uses a single Azure AI Foundry agent. That agent answers only from a central knowledge base of documents that administrators upload. The site uses Government of Saskatchewan colours.
+
+## Features
+
+**For users** (no sign-in, at `/`):
+- Optionally choose a category, then ask a question in plain language.
+- Choosing a category limits the evidence to that category. Leaving it blank searches every category.
+- Answers are grounded in the indexed documents and list their sources.
+- If the knowledge base has nothing relevant, the app says so rather than guessing.
+
+**For administrators** (sign in at `/admin`):
+- **Categories** (`/admin`): create categories, and delete them with a confirmation prompt.
+  - A category that still has documents can't be deleted.
+- **Knowledge upload** (`/admin/upload`): upload a PDF (with selectable text), Word (.docx) or UTF-8 text document, up to 25 MB, into a category.
+  - The admin must confirm the document is approved for use in the knowledge base.
+  - The document is usually searchable within a few minutes.
+- **Category documents** (`/admin/documents`): see each category's documents, with the uploader and upload time. Click a category heading to expand or collapse it.
+
+## How it works
+
+```mermaid
+flowchart LR
+  U[User / Admin browser<br/>React + Vite] --> API[ASP.NET Core .NET 10 API]
+  API --> SQL[(SQL Server<br/>categories, documents, admin accounts)]
+  API -- upload --> Blob[(Azure Blob Storage)]
+  Blob -- indexer --> IQ[Foundry IQ<br/>Azure AI Search knowledge base]
+  API -- retrieve passages --> IQ
+  API -- question + evidence --> Agent[Azure AI Foundry agent]
+```
+
+1. An admin uploads a document. The API saves the file in a private Blob container, tagged with its category, and records it in SQL.
+2. The API starts the Foundry IQ (Azure AI Search) indexer. The indexer chunks the document and indexes it into the knowledge base.
+3. A user asks a question. The API retrieves the relevant passages from Foundry IQ, filtered by category if one was chosen. It then sends the question and only those passages to the Foundry agent.
+4. The agent writes an answer that cites the passages. The API maps each citation back to its document title.
+
+## Technology stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React + TypeScript (Vite) in `client/` |
+| Backend | ASP.NET Core minimal API (.NET 10), EF Core and ASP.NET Core Identity, in `server/` |
+| Database | SQL Server or LocalDB, for categories, the document catalog and admin accounts |
+| AI | Azure AI Foundry prompt agent (Responses API) |
+| Knowledge | Foundry IQ knowledge base on Azure AI Search, with a Blob indexer |
+| Storage | Azure Blob Storage |
+| Tests | xUnit in `tests/` (`dotnet test tests`) |
+
+## Project structure
+
+```
+client/           React frontend (App.tsx contains the pages; index.css the GoS theme)
+server/           ASP.NET Core API
+  Program.cs        Startup, authentication, Azure clients and endpoint mapping
+  AdminEndpoints.cs Admin sign-in, categories (create/delete) and the document library
+  Uploads.cs        Document upload, Blob storage and indexer trigger
+  Answers.cs        Foundry IQ retrieval, Foundry agent call and settings validation
+  KnowledgeDb.cs    EF Core model
+  Migrations/       Database migrations
+deploy/search.http  Azure AI Search setup requests (index, data source, indexer, knowledge source)
+tests/            API tests
+```
+
+## Sign in to Azure first (required)
+
+> [!IMPORTANT]
+> For now, run `az login` before you start the API. In Development, the app reaches Azure AI Foundry, Foundry IQ and Blob Storage using your Azure CLI sign-in (`AzureCliCredential`). If you skip this, questions and uploads fail.
+
+```powershell
+az login --tenant <your-tenant-id>
+az account show   # confirm the right account and tenant
+```
+
+- The signed-in account needs access to the Foundry project, the Search service and the storage account (see the roles below).
+- If your token expires, run `az login` again and restart the API.
+- In other environments, the app uses `DefaultAzureCredential` (for example, a managed identity on Azure App Service) instead of `az login`.
 
 ## Run locally
 
 Use the latest serviced .NET 10 SDK/runtime, a Node.js release supported by Vite (22.12+), SQL Server or SQL Server LocalDB, and Azure CLI. On Windows PowerShell, use `npm.cmd` if script execution blocks `npm`.
 
-1. Sign in to Azure with `az login`. Provision or configure the resources below before starting the API.
+1. Sign in to Azure with `az login` (see [Sign in to Azure first](#sign-in-to-azure-first-required)). Provision or configure the resources below before starting the API.
 2. Set `ConnectionStrings:Knowledge` and the required Azure settings using `dotnet user-secrets set "<setting>" "<value>" --project server`. An example LocalDB connection using Windows authentication is `Server=(localdb)\MSSQLLocalDB;Database=GosKnowledge;Integrated Security=true;TrustServerCertificate=true` (local only).
 3. In a development environment, install or update `dotnet-ef` for EF Core 10, apply migrations, and provision an administrator from an interactive terminal. Supply the password only when prompted.
 
