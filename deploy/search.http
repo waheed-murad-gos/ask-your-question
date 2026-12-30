@@ -43,6 +43,9 @@ Content-Type: application/json
 }
 
 ### Project category and document metadata into every text chunk
+# The app writes custom blob metadata keys gos_category and gos_document (server/Uploads.cs).
+# Blob indexers expose custom metadata under the exact key name (/document/gos_category);
+# only standard blob properties use the metadata_storage_* prefix.
 PUT {{searchEndpoint}}/skillsets('{{skillset}}')?api-version={{api}}
 Authorization: Bearer {{searchToken}}
 Content-Type: application/json
