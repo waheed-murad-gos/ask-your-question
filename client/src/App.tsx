@@ -222,7 +222,7 @@ function AdminPage({ view }: { view: AdminView }) {
       </form> : <>
       <nav className="subnav" aria-label="Administration">
         <a href="/admin" aria-current={view === 'manage' ? 'page' : undefined}>Categories &amp; uploads</a>
-        <a href="/admin/documents" aria-current={view === 'documents' ? 'page' : undefined}>View documents by category</a>
+        <a href="/admin/documents" aria-current={view === 'documents' ? 'page' : undefined}>Category documents</a>
       </nav>
       {view === 'documents' ? <LibraryView /> : <div className="admin-grid">
         <form className="card" onSubmit={event => submit(event, async data => {
