@@ -65,7 +65,7 @@ function QuestionPage() {
       <div className="container">
         <p className="eyebrow">GoS Knowledge Expert</p>
         <h1>Ask Your Question</h1>
-        <p>Find answers based on approved Saskatchewan government documents.</p>
+        <p>Find trusted answers from Government of Saskatchewan information.</p>
       </div>
     </div>
     <div className="container workspace">
